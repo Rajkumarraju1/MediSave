@@ -1,7 +1,5 @@
 {
   "projects": {
     "default": "medisave-bb6e2"
-  },
-  "targets": {},
-  "etags": {}
+  }
 }

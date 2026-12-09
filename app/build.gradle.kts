@@ -5,25 +5,27 @@ plugins {
     alias(libs.plugins.ksp)
     alias(libs.plugins.secrets.gradle.plugin)
     alias(libs.plugins.google.services)
+    alias(libs.plugins.firebase.crashlytics)
 }
 
 android {
-    namespace = "com.pralayakaveri.medisave"
-    compileSdk = 36
+    namespace = "com.rkdevstudios.medisave"
+    compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.pralayakaveri.medisave"
+        applicationId = "com.rkdevstudios.medisave"
         minSdk = 24
         targetSdk = 36
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 3
+        versionName = "1.0.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     buildTypes {
         release {
-            isMinifyEnabled = false
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -91,5 +93,8 @@ dependencies {
     implementation(platform(libs.firebase.bom))
     implementation(libs.firebase.auth)
     implementation(libs.firebase.firestore)
+    implementation(libs.firebase.functions)
     implementation(libs.firebase.messaging)
+    implementation(libs.firebase.analytics)
+    implementation(libs.firebase.crashlytics)
 }

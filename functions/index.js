@@ -1,5 +1,6 @@
 const { onDocumentCreated, onDocumentUpdated, onDocumentWritten } = require("firebase-functions/v2/firestore");
 const { onSchedule } = require("firebase-functions/v2/scheduler");
+const { onCall, HttpsError } = require("firebase-functions/v2/https");
 const { setGlobalOptions } = require("firebase-functions/v2");
 const admin = require("firebase-admin");
 const { DateTime } = require("luxon");
@@ -17,6 +18,120 @@ const { logger } = require("firebase-functions");
  * CONFIGURATION & FEATURE FLAGS
  */
 const LIVE_SEND = true; // SHADOW MODE: Set to true for live push delivery
+
+function requireAuthenticated(request) {
+    if (!request.auth) {
+        throw new HttpsError("unauthenticated", "You must be signed in.");
+    }
+    return request.auth.uid;
+}
+
+function connectionIdFor(firstUid, secondUid) {
+    return [firstUid, secondUid].sort().join("_");
+}
+
+function requiredString(value, field, maxLength) {
+    if (typeof value !== "string" || value.trim().length === 0 || value.length > maxLength) {
+        throw new HttpsError("invalid-argument", `Invalid ${field}.`);
+    }
+    return value.trim();
+}
+
+/** Resolve a connection code without exposing the users collection to client queries. */
+exports.resolveConnectionCode = onCall({ region: "asia-south1" }, async (request) => {
+    requireAuthenticated(request);
+    const code = requiredString(request.data?.code, "connection code", 16).toUpperCase();
+    if (!/^[A-Z0-9]{6,16}$/.test(code)) {
+        throw new HttpsError("invalid-argument", "Invalid connection code.");
+    }
+    const matches = await admin.firestore().collection("users")
+        .where("connectionCode", "==", code).limit(2).get();
+    if (matches.empty) return { found: false };
+    if (matches.size > 1) throw new HttpsError("failed-precondition", "Connection code is unavailable.");
+    const user = matches.docs[0];
+    const data = user.data();
+    return { found: true, userId: user.id, name: typeof data.name === "string" ? data.name : "MediSave User", age: typeof data.age === "string" ? data.age : "--" };
+});
+
+/** Create requests on the server so a client cannot forge sender identity or connection state. */
+exports.createConnectionRequest = onCall({ region: "asia-south1" }, async (request) => {
+    const senderId = requireAuthenticated(request);
+    const receiverId = requiredString(request.data?.receiverId, "receiver", 128);
+    const relation = requiredString(request.data?.relation, "relation", 60);
+    if (senderId === receiverId) throw new HttpsError("invalid-argument", "You cannot connect to yourself.");
+
+    const db = admin.firestore();
+    const activeRef = db.collection("active_connections").doc(connectionIdFor(senderId, receiverId));
+    const receiverRef = db.collection("users").doc(receiverId);
+    const rateRef = db.collection("securityRateLimits").doc(`connection-request_${senderId}`);
+    await db.runTransaction(async (tx) => {
+        const [receiver, active, rate] = await Promise.all([tx.get(receiverRef), tx.get(activeRef), tx.get(rateRef)]);
+        if (!receiver.exists) throw new HttpsError("not-found", "That MediSave user was not found.");
+        if (active.exists) throw new HttpsError("already-exists", "You are already connected to this user.");
+        const now = Date.now();
+        const previous = rate.exists ? rate.data() : {};
+        const windowStart = typeof previous.windowStart === "number" ? previous.windowStart : 0;
+        const count = windowStart > now - 60000 ? (previous.count || 0) : 0;
+        if (count >= 5) throw new HttpsError("resource-exhausted", "Too many requests. Try again in a minute.");
+        tx.set(rateRef, { windowStart: count === 0 ? now : windowStart, count: count + 1, updatedAt: admin.firestore.FieldValue.serverTimestamp() });
+        tx.set(db.collection("connections").doc(), {
+            senderId, receiverId, relation, status: "pending", timestamp: now, notified: false, handledBySender: false
+        });
+    });
+    return { ok: true };
+});
+
+/** Accepting a request atomically creates the only document that grants caregiver access. */
+exports.acceptConnectionRequest = onCall({ region: "asia-south1" }, async (request) => {
+    const receiverId = requireAuthenticated(request);
+    const requestId = requiredString(request.data?.requestId, "request", 128);
+    const receiverRelation = requiredString(request.data?.receiverRelation, "relation", 60);
+    const senderRelation = requiredString(request.data?.senderRelation, "relation", 60);
+    const db = admin.firestore();
+    const requestRef = db.collection("connections").doc(requestId);
+    await db.runTransaction(async (tx) => {
+        const connectionRequest = await tx.get(requestRef);
+        if (!connectionRequest.exists) throw new HttpsError("not-found", "Connection request not found.");
+        const data = connectionRequest.data();
+        if (data.receiverId !== receiverId || data.status !== "pending") throw new HttpsError("permission-denied", "This request cannot be accepted.");
+        const senderId = data.senderId;
+        const activeRef = db.collection("active_connections").doc(connectionIdFor(senderId, receiverId));
+        const existing = await tx.get(activeRef);
+        if (existing.exists) throw new HttpsError("already-exists", "This connection already exists.");
+        tx.set(activeRef, { userA: senderId, userB: receiverId, relation: senderRelation, labels: { [senderId]: senderRelation, [receiverId]: receiverRelation }, requestId, acceptedAt: admin.firestore.FieldValue.serverTimestamp() });
+        tx.update(requestRef, { status: "accepted", handledBySender: false });
+    });
+    return { ok: true };
+});
+
+exports.declineConnectionRequest = onCall({ region: "asia-south1" }, async (request) => {
+    const receiverId = requireAuthenticated(request);
+    const requestId = requiredString(request.data?.requestId, "request", 128);
+    const ref = admin.firestore().collection("connections").doc(requestId);
+    await admin.firestore().runTransaction(async (tx) => {
+        const doc = await tx.get(ref);
+        if (!doc.exists || doc.data().receiverId !== receiverId || doc.data().status !== "pending") {
+            throw new HttpsError("permission-denied", "This request cannot be declined.");
+        }
+        tx.update(ref, { status: "declined", declinedAt: Date.now() });
+    });
+    return { ok: true };
+});
+
+exports.disconnectConnection = onCall({ region: "asia-south1" }, async (request) => {
+    const callerId = requireAuthenticated(request);
+    const targetUserId = requiredString(request.data?.targetUserId, "target user", 128);
+    const db = admin.firestore();
+    const activeRef = db.collection("active_connections").doc(connectionIdFor(callerId, targetUserId));
+    await db.runTransaction(async (tx) => {
+        const active = await tx.get(activeRef);
+        if (!active.exists || (active.data().userA !== callerId && active.data().userB !== callerId)) {
+            throw new HttpsError("permission-denied", "This connection cannot be removed.");
+        }
+        tx.delete(activeRef);
+    });
+    return { ok: true };
+});
 
 /**
  * HELPER: Deterministic DoseLog ID Generator

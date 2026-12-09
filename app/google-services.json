@@ -1,6 +1,7 @@
 {
   "project_info": {
     "project_number": "444031037154",
+    "firebase_url": "https://medisave-bb6e2-default-rtdb.asia-southeast1.firebasedatabase.app",
     "project_id": "medisave-bb6e2",
     "storage_bucket": "medisave-bb6e2.firebasestorage.app"
   },
@@ -14,11 +15,64 @@
       },
       "oauth_client": [
         {
-          "client_id": "444031037154-5t9b94v1qle9vre6adr40iniqncm95td.apps.googleusercontent.com",
+          "client_id": "444031037154-p98i53nlvbmhcpg47emflhk86chvt4co.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
             "package_name": "com.pralayakaveri.medisave",
-            "certificate_hash": "4358460b2b59de1a94e5df9355648eb92cd7b762"
+            "certificate_hash": "b5d9a6de2b4330aa64819ac82bc87784bc37a01f"
+          }
+        },
+        {
+          "client_id": "444031037154-6fvdce30pe18nf57eil9hqbqaj0el1k6.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyALi01nyqxmY8bJp43NB_CVPbXGXnXmhT4"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "444031037154-6fvdce30pe18nf57eil9hqbqaj0el1k6.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:444031037154:android:e1b131ab6c2776ec1ef8bb",
+        "android_client_info": {
+          "package_name": "com.rkdevstudios.medisave"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "444031037154-83g5ne5c4ectgt2db8rgientqrv713ul.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.rkdevstudios.medisave",
+            "certificate_hash": "b5d9a6de2b4330aa64819ac82bc87784bc37a01f"
+          }
+        },
+        {
+          "client_id": "444031037154-f8luvie4eiupk4o907cumrblc5b9j2ku.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.rkdevstudios.medisave",
+            "certificate_hash": "bea5640b53eb1bbaccf91950837d60c436fc3748"
+          }
+        },
+        {
+          "client_id": "444031037154-m75q8kppefcvo170bufpvvqe26opuvqn.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.rkdevstudios.medisave",
+            "certificate_hash": "5c71b9fb182aca956406fe6e6edf05f89dd280af"
           }
         },
         {
